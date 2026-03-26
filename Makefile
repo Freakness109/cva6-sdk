@@ -89,7 +89,7 @@ rootfs/tetris: $(CC)
 	cd ./vitetris/ && make clean && ./configure CC=$(CC) && make
 	cp ./vitetris/tetris $@
 
-$(RISCV)/vmlinux: $(buildroot_defconfig) $(linux_defconfig) $(busybox_defconfig) $(CC) rootfs/cachetest.elf rootfs/tetris
+$(RISCV)/vmlinux: $(buildroot_defconfig) $(linux_defconfig) $(busybox_defconfig) $(CC) rootfs/cachetest.elf rootfs/tetris buildroot/output/images/vmlinux rootfs/setup_card.sh
 	mkdir -p $(RISCV)
 	make -C buildroot $(buildroot-mk)
 	cp buildroot/output/images/vmlinux $@
@@ -98,7 +98,7 @@ $(RISCV)/Image: $(RISCV)/vmlinux
 	$(OBJCOPY) -O binary -R .note -R .comment -S $< $@
 
 $(RISCV)/Image.gz: $(RISCV)/Image
-	$(GZIP_BIN) -9 --force $< > $@
+	$(GZIP_BIN) -9 --force --keep $< > $@
 
 # U-Boot-compatible Linux image
 $(RISCV)/uImage: $(RISCV)/Image.gz $(MKIMAGE)
@@ -115,6 +115,13 @@ $(RISCV)/u-boot.bin: u-boot/u-boot.bin
 $(MKIMAGE) u-boot/u-boot.bin: $(CC)
 	make -C u-boot pulp-platform_cheshire_defconfig
 	make -C u-boot CROSS_COMPILE=$(TOOLCHAIN_PREFIX)
+
+# # OpenSBI with Linux as payload
+# $(RISCV)/fw_linux.bin: $(RISCV)/Image
+# 	make -C opensbi clean
+# 	make -C opensbi FW_PAYLOAD_PATH=$< $(sbi-mk)
+# 	cp opensbi/build/platform/$(PLATFORM)/firmware/fw_payload.elf $(RISCV)/fw_linux.elf
+# 	cp opensbi/build/platform/$(PLATFORM)/firmware/fw_payload.bin $(RISCV)/fw_linux.bin
 
 # OpenSBI with u-boot as payload
 $(RISCV)/fw_payload.bin: $(RISCV)/u-boot.bin
@@ -156,10 +163,11 @@ format-sd: $(SDDEVICE)
 gcc: $(CC)
 vmlinux: $(RISCV)/vmlinux
 fw_payload.bin: $(RISCV)/fw_payload.bin
+# fw_linux.bin: $(RISCV)/fw_linux.bin
 uImage: $(RISCV)/uImage
 spike_payload: $(RISCV)/spike_fw_payload.elf
 
-images: $(CC) $(RISCV)/fw_payload.bin $(RISCV)/uImage
+images: $(CC) $(RISCV)/fw_payload.bin $(RISCV)/uImage # fw_linux.bin
 
 clean:
 	rm -rf $(RISCV)/vmlinux cachetest/*.elf rootfs/tetris rootfs/cachetest.elf

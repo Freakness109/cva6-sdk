@@ -1,0 +1,55 @@
+#!/bin/sh
+
+if [[ -f /persistent ]]; then
+# no longer in initramfs, use original init
+
+# devtmpfs does not get automounted for initramfs
+/bin/mount -t devtmpfs devtmpfs /dev
+
+# use the /dev/console device node from devtmpfs if possible to not
+# confuse glibc's ttyname_r().
+# This may fail (E.G. booted with console=), and errors from exec will
+# terminate the shell, so use a subshell for the test
+if (exec 0</dev/console) 2>/dev/null; then
+    exec 0</dev/console
+    exec 1>/dev/console
+    exec 2>/dev/console
+fi
+
+exec /sbin/init "$@"
+fi
+
+mount -t proc proc /proc -o nosuid,noexec,nodev
+mount -t sysfs sys /sys -o nosuid,noexec,nodev
+mount -t devtmpfs dev /dev -o mode=0755,nosuid
+mount -t tmpfs run /run -o nosuid,nodev,mode=0755
+
+# use the /dev/console device node from devtmpfs if possible to not
+# confuse glibc's ttyname_r().
+# This may fail (E.G. booted with console=), and errors from exec will
+# terminate the shell, so use a subshell for the test
+if (exec 0</dev/console) 2>/dev/null; then
+    exec 0</dev/console
+    exec 1>/dev/console
+    exec 2>/dev/console
+fi
+
+mkdir -m755 /run/initramfs
+
+# Setup /dev symlinks
+ln -sfT /proc/self/fd /dev/fd
+ln -sfT /proc/self/fd/0 /dev/stdin
+ln -sfT /proc/self/fd/1 /dev/stdout
+ln -sfT /proc/self/fd/2 /dev/stderr
+
+until [[ -b /dev/mmcblk0p6 ]]; do
+	echo waiting for sdcard
+	sleep 1
+done
+
+mkdir /new_root
+mount /dev/mmcblk0p6 /new_root
+touch /new_root/persistent
+mount -o move /dev /new_root/dev
+
+exec env -i "TERM=$TERM" /sbin/switch_root /new_root /sbin/init "$@"
